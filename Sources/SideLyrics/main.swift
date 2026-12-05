@@ -2,8 +2,9 @@ import AppKit
 
 let arguments = CommandLine.arguments
 if arguments.count >= 4, arguments[1] == "--fetch" {
-    // Developer check: SideLyrics --fetch <title> <artist> [duration]
-    let track = Track(title: arguments[2], artist: arguments[3], duration: arguments.count > 4 ? Double(arguments[4]) ?? 0 : 0)
+    // Developer check: SideLyrics --fetch <title> <artist> [duration] [qqMusic | netease]
+    let track = Track(title: arguments[2], artist: arguments[3], duration: arguments.count > 4 ? Double(arguments[4]) ?? 0 : 0,
+                      player: arguments.count > 5 ? Player(rawValue: arguments[5]) ?? .qqMusic : .qqMusic)
     let done = DispatchSemaphore(value: 0)
     Task.detached {
         if let lyrics = await LyricFetcher().fetch(track) {
@@ -172,7 +173,7 @@ if arguments.count >= 3, arguments[1] == "--snapshot" {
 }
 
 if arguments.count >= 2, arguments[1] == "--status" {
-    // Developer check: follows QQ Music for a few seconds and prints the line being sung.
+    // Developer check: follows the current player for a few seconds and prints the line being sung.
     let monitor = NowPlayingMonitor()
     var lyrics: Lyrics?
     var track: Track?
@@ -191,7 +192,7 @@ if arguments.count >= 2, arguments[1] == "--status" {
         RunLoop.main.run(until: Date() + 1)
         let position = monitor.position
         let line = lyrics.map { $0.lines[$0.currentIndex(at: position)].text } ?? "(no lyrics yet)"
-        print(String(format: "%@ | playing=%d | %.2fs / %.0fs | %@", track.map { "\($0.title) - \($0.artist)" } ?? "(nothing)",
+        print(String(format: "%@ | playing=%d | %.2fs / %.0fs | %@", track.map { "[\($0.player)] \($0.title) - \($0.artist)" } ?? "(nothing)",
                      monitor.isPlaying ? 1 : 0, position, track?.duration ?? 0, line))
     }
     monitor.stop()

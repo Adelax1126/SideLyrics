@@ -36,7 +36,8 @@ No code from the projects below is included; they are credited for what was lear
 
 - [Lyrimuse](https://github.com/Yudaotor/lyrimuse): its published measurements of how
   QQ Music for Mac reports playback progress (whole-second truncation, the timing of the
-  track-start and whole-second reports, the audio lag after resuming) inform
+  track-start and whole-second reports, the audio lag after resuming), and that a NetEase
+  Cloud Music track starts at its play signal rather than at its late "0" report, inform
   `PlaybackClock`; it also documents which columns of QQ Music's local library hold the
   song id and duration, and that QQ Music's endpoints go down per host.
 - [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter): the idea of hosting

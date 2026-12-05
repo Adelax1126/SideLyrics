@@ -1,6 +1,10 @@
 import AppKit
 
-/// Tracks the playback position between the sparse reports QQ Music publishes.
+/// Tracks the playback position between the sparse reports a player publishes.
+///
+/// NetEase Cloud Music publishes exact positions, which are taken as they are; only a track
+/// start needs care, because the "0" arrives some 0.4 s after the song began (measured here;
+/// the song starts at the play signal, as Lyrimuse also found).
 ///
 /// QQ Music publishes `elapsed` only around a few events and always as a whole number of
 /// seconds, so a report cannot be taken at face value (lyrics would run up to a second late).
@@ -28,6 +32,12 @@ final class PlaybackClock {
     private let tickTolerance = 0.6
     private let lateStartLead = 0.12
     private let lateStartMinGap = 0.15
+    /// How long after the play signal a precise player's track-start report may arrive and
+    /// still mean "started at the play signal"; later than that it is something else.
+    private let lateStartGapRange = 0.15...0.8
+    /// Assumed lateness of a precise player's track-start report when the play signal was
+    /// not seen (we launched mid-song); the two measured here were 0.24 s and 0.48 s late.
+    private let unseenStartLead = 0.3
     private let startSpread = 0.07
     private let resumeAudioLag = 0.12
 
@@ -36,7 +46,9 @@ final class PlaybackClock {
         return duration > 0 ? min(max(position, 0), duration + 1) : max(position, 0)
     }
 
-    func update(elapsed: Double?, timestamp: Double?, rate: Double?, playing: Bool, duration: Double, now: Double, reset: Bool) {
+    /// - Parameter wholeSeconds: the player truncates its reports to whole seconds (QQ Music).
+    func update(elapsed: Double?, timestamp: Double?, rate: Double?, playing: Bool, duration: Double, now: Double, reset: Bool,
+                wholeSeconds: Bool = true) {
         let previousDuration = self.duration
         self.duration = duration
         let advance = running ? now - baseTime : 0
@@ -50,6 +62,20 @@ final class PlaybackClock {
             let value = elapsed ?? 0
             let moving = (rate ?? 0) > 0
             let sinceReport = moving ? max(now - (timestamp ?? now), 0) : 0
+            guard wholeSeconds else {
+                var position = value + sinceReport
+                if value == 0, moving {
+                    if let playingSince {
+                        if lateStartGapRange.contains((timestamp ?? now) - playingSince) { position = now - playingSince }
+                    } else {
+                        position += unseenStartLead
+                    }
+                }
+                (low, high) = (position, position)
+                baseTime = now
+                running = playing
+                return
+            }
             let floored = (low: value + sinceReport, high: value + 1 + sinceReport)
             let consistent = !reset && floored.low <= bounds.high + slack && bounds.low <= floored.high + slack
             let wrapped = !reset && previousDuration > 0 && bounds.high >= previousDuration - 2
@@ -77,7 +103,7 @@ final class PlaybackClock {
             } else {
                 bounds = floored
             }
-        } else if resumed, !reset {
+        } else if resumed, !reset, wholeSeconds {
             bounds = (bounds.low - resumeAudioLag, bounds.high - resumeAudioLag)
         }
         (low, high) = bounds
@@ -86,13 +112,15 @@ final class PlaybackClock {
     }
 }
 
-/// Follows QQ Music through the system now-playing service (MediaRemote).
+/// Follows the supported players through the system now-playing service (MediaRemote).
+///
+/// The helper reports every app with a now-playing session. Among the supported players the
+/// one that is playing is followed; if several play at once, the one the system itself treats
+/// as now playing (the last to start).
 ///
 /// Since macOS 15.4 only Apple-signed processes may read MediaRemote, so the queries run in a
 /// helper dylib hosted by /usr/bin/perl, which talks to us over pipes.
 final class NowPlayingMonitor {
-    static let playerBundleID = "com.tencent.QQMusicMac"
-
     private(set) var track: Track?
     private(set) var isPlaying = false
     var onChange: (() -> Void)?
@@ -102,7 +130,7 @@ final class NowPlayingMonitor {
     private var process: Process?
     private var input: FileHandle?
     private var buffer = Data()
-    private var playerPIDs = [Int32: Bool]()
+    private var startedPlaying = [Player: Double]()
 
     private static let perlScript = """
         my $lib = DynaLoader::dl_load_file($ARGV[0], 0) or die DynaLoader::dl_error();
@@ -144,9 +172,10 @@ final class NowPlayingMonitor {
         process?.terminate()
     }
 
-    /// `toggle`, `next` or `prev`.
+    /// `toggle`, `next` or `prev`, addressed to the player being followed.
     func send(_ command: String) {
-        try? input?.write(contentsOf: Data((command + "\n").utf8))
+        let line = track.map { "\(command) \($0.player.bundleID)" } ?? command
+        try? input?.write(contentsOf: Data((line + "\n").utf8))
     }
 
     private var helperURL: URL? {
@@ -164,27 +193,52 @@ final class NowPlayingMonitor {
         }
     }
 
+    private struct Session {
+        let player: Player
+        let pid: Int32
+        let playing: Bool
+        let info: [String: Any]
+    }
+
     private func apply(_ json: [String: Any]) {
-        func number(_ key: String) -> Double? { (json[key] as? NSNumber)?.doubleValue }
-        let pid = Int32(number("pid") ?? 0)
-        var newTrack: Track?
-        if isPlayer(pid), let title = json["title"] as? String, !title.isEmpty {
-            newTrack = Track(title: title, artist: json["artist"] as? String ?? "", duration: number("duration") ?? 0)
+        let now = (json["now"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970
+        let sessions = (json["clients"] as? [[String: Any]] ?? []).compactMap { client -> Session? in
+            let pid = (client["pid"] as? NSNumber)?.int32Value ?? 0
+            // Older systems report only the pid of the one app they expose.
+            let bundle = client["bundle"] as? String ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+            guard let player = Player(bundleID: bundle), let title = client["title"] as? String, !title.isEmpty else { return nil }
+            return Session(player: player, pid: pid, playing: (client["playing"] as? NSNumber)?.boolValue ?? false, info: client)
+        }
+        for player in Player.allCases {
+            if sessions.contains(where: { $0.player == player && $0.playing }) {
+                if startedPlaying[player] == nil { startedPlaying[player] = now }
+            } else {
+                startedPlaying[player] = nil
+            }
+        }
+        let session = followed(among: sessions, focus: (json["focus"] as? NSNumber)?.int32Value ?? 0)
+
+        func number(_ key: String) -> Double? { (session?.info[key] as? NSNumber)?.doubleValue }
+        let newTrack = session.map {
+            Track(title: $0.info["title"] as? String ?? "", artist: $0.info["artist"] as? String ?? "",
+                  album: $0.info["album"] as? String ?? "", duration: number("duration") ?? 0, player: $0.player)
         }
         let changed = newTrack != track
         track = newTrack
-        isPlaying = newTrack != nil && (number("playing") ?? 0) != 0
+        isPlaying = session?.playing ?? false
         clock.update(elapsed: number("elapsed"), timestamp: number("timestamp"), rate: number("rate"),
-                     playing: isPlaying, duration: newTrack?.duration ?? 0,
-                     now: number("now") ?? Date().timeIntervalSince1970, reset: changed)
+                     playing: isPlaying, duration: newTrack?.duration ?? 0, now: now, reset: changed,
+                     wholeSeconds: newTrack?.player.reportsWholeSeconds ?? true)
         onChange?()
     }
 
-    private func isPlayer(_ pid: Int32) -> Bool {
-        guard pid > 0 else { return false }
-        if let known = playerPIDs[pid] { return known }
-        let result = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == Self.playerBundleID
-        playerPIDs = [pid: result]
-        return result
+    private func followed(among sessions: [Session], focus: Int32) -> Session? {
+        let playing = sessions.filter(\.playing)
+        if playing.count == 1 { return playing[0] }
+        if playing.count > 1 {
+            return playing.first { $0.pid == focus } ?? playing.max { (startedPlaying[$0.player] ?? 0) < (startedPlaying[$1.player] ?? 0) }
+        }
+        // Nothing is playing: stay with the player we were following.
+        return sessions.first { $0.player == track?.player } ?? sessions.first { $0.pid == focus } ?? sessions.first
     }
 }

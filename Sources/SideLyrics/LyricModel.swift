@@ -43,6 +43,15 @@ struct Lyrics {
         return result
     }
 
+    /// The same lyrics on a time axis moved by `offset` seconds.
+    func shifted(by offset: Double) -> Lyrics {
+        guard offset != 0 else { return self }
+        return Lyrics(lines: lines.map { line in
+            LyricLine(start: line.start + offset, duration: line.duration, text: line.text,
+                      words: line.words.map { LyricWord(start: $0.start + offset, duration: $0.duration, range: $0.range) })
+        })
+    }
+
     // MARK: - QRC (word-level)
 
     private static let qrcContent = try! NSRegularExpression(pattern: "LyricContent=\"(.*?)\"\\s*/>", options: .dotMatchesLineSeparators)
@@ -65,31 +74,91 @@ struct Lyrics {
             let duration = Double(rawNS.substring(with: m.range(at: 2)))! / 1000
             let body = rawNS.substring(with: m.range(at: 3))
             let bodyNS = body as NSString
-            var text = ""
-            var words = [LyricWord]()
-            for w in qrcWord.matches(in: body, range: NSRange(location: 0, length: bodyNS.length)) {
-                let piece = bodyNS.substring(with: w.range(at: 1))
-                let location = (text as NSString).length
-                text += piece
-                words.append(LyricWord(start: Double(bodyNS.substring(with: w.range(at: 2)))! / 1000,
-                                       duration: max(Double(bodyNS.substring(with: w.range(at: 3)))! / 1000, 0.001),
-                                       range: NSRange(location: location, length: (piece as NSString).length)))
+            let pieces = qrcWord.matches(in: body, range: NSRange(location: 0, length: bodyNS.length)).map { w in
+                (bodyNS.substring(with: w.range(at: 1)), Double(bodyNS.substring(with: w.range(at: 2)))! / 1000,
+                 Double(bodyNS.substring(with: w.range(at: 3)))! / 1000)
             }
-            if words.isEmpty { text = body }
-            // Trim surrounding whitespace while keeping the word ranges aligned.
-            let leading = text.prefix { $0 == " " || $0 == "\u{3000}" }.utf16.count
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { continue }
-            let trimmedLength = (trimmed as NSString).length
-            let shifted = words.compactMap { word -> LyricWord? in
-                let lower = max(word.range.location - leading, 0)
-                let upper = min(word.range.location + word.range.length - leading, trimmedLength)
-                guard upper > lower else { return nil }
-                return LyricWord(start: word.start, duration: word.duration, range: NSRange(location: lower, length: upper - lower))
-            }
-            lines.append(LyricLine(start: start, duration: duration, text: trimmed, words: shifted))
+            if let line = wordTimedLine(start: start, duration: duration, pieces: pieces, fallback: body) { lines.append(line) }
         }
         return lines.isEmpty ? nil : Lyrics(lines: lines.sorted { $0.start < $1.start })
+    }
+
+    /// A line assembled from timed pieces, trimmed of surrounding whitespace with the word
+    /// ranges kept aligned. `fallback` is the text of a line that carries no word timing.
+    private static func wordTimedLine(start: Double, duration: Double, pieces: [(text: String, start: Double, duration: Double)],
+                                      fallback: String) -> LyricLine? {
+        var text = ""
+        var words = [LyricWord]()
+        for piece in pieces {
+            let location = (text as NSString).length
+            text += piece.text
+            words.append(LyricWord(start: piece.start, duration: max(piece.duration, 0.001),
+                                   range: NSRange(location: location, length: (piece.text as NSString).length)))
+        }
+        if words.isEmpty { text = fallback }
+        let leading = text.prefix { $0 == " " || $0 == "\u{3000}" }.utf16.count
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        let trimmedLength = (trimmed as NSString).length
+        let shifted = words.compactMap { word -> LyricWord? in
+            let lower = max(word.range.location - leading, 0)
+            let upper = min(word.range.location + word.range.length - leading, trimmedLength)
+            guard upper > lower else { return nil }
+            return LyricWord(start: word.start, duration: word.duration, range: NSRange(location: lower, length: upper - lower))
+        }
+        return LyricLine(start: start, duration: duration, text: trimmed, words: shifted)
+    }
+
+    // MARK: - YRC (NetEase, word-level)
+
+    private static let yrcLine = try! NSRegularExpression(pattern: "^\\[(\\d+),(\\d+)\\](.*)$")
+    private static let yrcTag = try! NSRegularExpression(pattern: "\\((\\d+),(\\d+),-?\\d+\\)")
+
+    /// NetEase's word-timed format: `[start,duration](start,duration,0)word(start,duration,0)word…`
+    /// with the tag before each word, times in milliseconds.
+    static func parse(yrc: String) -> Lyrics? {
+        var lines = [LyricLine]()
+        for raw in yrc.components(separatedBy: .newlines) {
+            if let credit = creditLine(raw) {
+                lines.append(LyricLine(start: credit.start, duration: 0, text: credit.text, words: []))
+                continue
+            }
+            let rawNS = raw as NSString
+            guard let m = yrcLine.firstMatch(in: raw, range: NSRange(location: 0, length: rawNS.length)) else { continue }
+            let body = rawNS.substring(with: m.range(at: 3)) as NSString
+            let tags = yrcTag.matches(in: body as String, range: NSRange(location: 0, length: body.length))
+            let pieces = tags.enumerated().map { index, tag -> (String, Double, Double) in
+                let textStart = tag.range.location + tag.range.length
+                let textEnd = index + 1 < tags.count ? tags[index + 1].range.location : body.length
+                return (body.substring(with: NSRange(location: textStart, length: textEnd - textStart)),
+                        Double(body.substring(with: tag.range(at: 1)))! / 1000, Double(body.substring(with: tag.range(at: 2)))! / 1000)
+            }
+            if let line = wordTimedLine(start: Double(rawNS.substring(with: m.range(at: 1)))! / 1000,
+                                        duration: Double(rawNS.substring(with: m.range(at: 2)))! / 1000,
+                                        pieces: pieces, fallback: body as String) {
+                lines.append(line)
+            }
+        }
+        return lines.isEmpty ? nil : Lyrics(lines: withLinearDurations(lines.sorted { $0.start < $1.start }))
+    }
+
+    /// NetEase puts credits ("作词: …") in JSON lines: `{"t": ms, "c": [{"tx": "…"}, …]}`.
+    private static func creditLine(_ raw: String) -> (start: Double, text: String)? {
+        guard raw.hasPrefix("{"), let object = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any],
+              let parts = object["c"] as? [[String: Any]] else { return nil }
+        let text = parts.compactMap { $0["tx"] as? String }.joined().trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : (((object["t"] as? NSNumber)?.doubleValue ?? 0) / 1000, text)
+    }
+
+    /// Gives lines without word timing a duration for their linear fill: up to the next line,
+    /// capped so that interludes do not make it crawl.
+    private static func withLinearDurations(_ lines: [LyricLine]) -> [LyricLine] {
+        lines.enumerated().map { index, line in
+            guard line.words.isEmpty, line.duration <= 0 else { return line }
+            let natural = max(3, Double(line.text.count) * 0.5)
+            let gap = index + 1 < lines.count ? lines[index + 1].start - line.start : natural
+            return LyricLine(start: line.start, duration: min(gap, natural), text: line.text, words: [])
+        }
     }
 
     // MARK: - LRC (line-level)
@@ -97,8 +166,12 @@ struct Lyrics {
     private static let lrcTag = try! NSRegularExpression(pattern: "\\[(\\d+):(\\d+(?:[.:]\\d+)?)\\]")
 
     static func parse(lrc: String) -> Lyrics? {
-        var entries = [(Double, String)]()
+        var lines = [LyricLine]()
         for raw in unescape(lrc).components(separatedBy: .newlines) {
+            if let credit = creditLine(raw) {
+                lines.append(LyricLine(start: credit.start, duration: 0, text: credit.text, words: []))
+                continue
+            }
             let ns = raw as NSString
             let tags = lrcTag.matches(in: raw, range: NSRange(location: 0, length: ns.length))
             guard let last = tags.last else { continue }
@@ -107,19 +180,10 @@ struct Lyrics {
             for tag in tags {
                 let minutes = Double(ns.substring(with: tag.range(at: 1))) ?? 0
                 let seconds = Double(ns.substring(with: tag.range(at: 2)).replacingOccurrences(of: ":", with: ".")) ?? 0
-                entries.append((minutes * 60 + seconds, text))
+                lines.append(LyricLine(start: minutes * 60 + seconds, duration: 0, text: text, words: []))
             }
         }
-        guard !entries.isEmpty else { return nil }
-        entries.sort { $0.0 < $1.0 }
-        var lines = [LyricLine]()
-        for (i, entry) in entries.enumerated() {
-            // Without word timing the fill is linear; cap it so interludes don't make it crawl.
-            let natural = max(3, Double(entry.1.count) * 0.5)
-            let gap = i + 1 < entries.count ? entries[i + 1].0 - entry.0 : natural
-            lines.append(LyricLine(start: entry.0, duration: min(gap, natural), text: entry.1, words: []))
-        }
-        return Lyrics(lines: lines)
+        return lines.isEmpty ? nil : Lyrics(lines: withLinearDurations(lines.sorted { $0.start < $1.start }))
     }
 
     private static func unescape(_ s: String) -> String {

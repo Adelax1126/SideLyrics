@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private var track: Track?
     private var offset = 0.0
-    private let idleText = "QQ 音乐未在播放"
+    private let idleText = "没有正在播放的歌曲"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         controller = LyricWindowController()
@@ -45,13 +45,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         controller.lyricView.placeholder = track.artist.isEmpty ? track.title : "\(track.title) - \(track.artist)"
+        NSLog("SideLyrics: now playing [%@] %@ - %@ (%.1f s)", track.player.rawValue, track.title, track.artist, track.duration)
         Task { @MainActor in
-            // QQ Music's endpoints fail intermittently, so a miss is retried a couple of times.
+            // The lyric endpoints fail intermittently, so a miss is retried a couple of times.
             for delay: UInt64 in [0, 5, 15] {
                 try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
                 // The song may have changed while waiting or while the request was in flight.
                 guard self.track == track else { return }
-                if let lyrics = await fetcher.fetch(track) {
+                let lyrics = await fetcher.fetch(track)
+                NSLog("SideLyrics: lyrics for %@: %@", track.title, lyrics.map { "\($0.lines.count) lines" } ?? "none")
+                if let lyrics {
                     if self.track == track { controller.lyricView.lyrics = lyrics }
                     return
                 }
