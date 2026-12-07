@@ -53,14 +53,18 @@ if arguments.count >= 3, arguments[1] == "--snapshot" {
         ("single", .single, NSSize(width: 760, height: 60), true, 73.2),
         ("single-overflow", .single, NSSize(width: 260, height: 60), false, 75.5),
         ("placeholder", .vertical, NSSize(width: 300, height: 200), true, 0),
+        // Each text tone on the backdrop it was not chosen for: it has to stay readable there.
+        ("light-text-on-light", .vertical, NSSize(width: 360, height: 420), true, 73.2),
+        ("dark-text-on-dark", .vertical, NSSize(width: 360, height: 420), false, 73.2),
     ]
     for (name, mode, size, light, time) in shots {
         let view = LyricView(frame: NSRect(origin: .zero, size: size))
         view.mode = mode
         view.lyrics = name == "placeholder" ? nil : lyrics
         view.placeholder = "星座书上 - 许嵩"
-        view.textColor = light ? NSColor(white: 0.96, alpha: 1) : NSColor(white: 0.11, alpha: 1)
-        view.shadowColor = light ? NSColor.black.withAlphaComponent(0.55) : NSColor.white.withAlphaComponent(0.75)
+        view.textColor = light ? NSColor(white: 0.97, alpha: 1) : NSColor(white: 0.11, alpha: 1)
+        view.outlineColor = light ? NSColor.black.withAlphaComponent(0.7) : NSColor.white.withAlphaComponent(0.85)
+        view.shadowColor = light ? NSColor.black.withAlphaComponent(0.35) : .clear
         view.position = { time }
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -68,7 +72,8 @@ if arguments.count >= 3, arguments[1] == "--snapshot" {
         rep.size = size
         let context = NSGraphicsContext(bitmapImageRep: rep)!
         NSGraphicsContext.current = context
-        (light ? NSColor(hex: "24262B") : NSColor(hex: "F9DFE2")).setFill()
+        let darkBackdrop = name.hasSuffix("-on-dark") || (light && !name.hasSuffix("-on-light"))
+        (darkBackdrop ? NSColor(hex: "24262B") : NSColor(hex: "F9DFE2")).setFill()
         NSRect(origin: .zero, size: size).fill()
         view.displayIgnoringOpacity(view.bounds, in: context)
         NSGraphicsContext.current = nil

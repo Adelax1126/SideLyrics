@@ -10,6 +10,9 @@ final class LyricView: NSView {
     var highlightColor = NSColor(hex: "F04B5A") { didSet { needsDisplay = true } }
     var textColor = NSColor.white { didSet { needsDisplay = true } }
     var shadowColor = NSColor.black.withAlphaComponent(0.5) { didSet { needsDisplay = true } }
+    /// When set, glyphs get a crisp outline in this colour, which keeps them readable on
+    /// backdrops of any brightness (a soft shadow alone only works against its opposite).
+    var outlineColor: NSColor? { didSet { needsDisplay = true } }
     var position: () -> Double = { 0 }
     var isPlaying: () -> Bool = { false }
 
@@ -274,6 +277,18 @@ final class LyricView: NSView {
             ctx.saveGState()
             ctx.clip(to: CGRect(x: from, y: clipY, width: to - from, height: clipHeight))
             ctx.setFillColor(color.cgColor)
+            ctx.textPosition = CGPoint(x: x, y: baseline)
+            CTLineDraw(row.line, ctx)
+            ctx.restoreGState()
+        }
+        if let outlineColor {
+            // Stroked first and without shadow; the fills below cover its inner half.
+            ctx.saveGState()
+            ctx.setShadow(offset: .zero, blur: 0, color: nil)
+            ctx.setTextDrawingMode(.stroke)
+            ctx.setLineWidth(max(2, fontSize * 0.13))
+            ctx.setLineJoin(.round)
+            ctx.setStrokeColor(outlineColor.withAlphaComponent(outlineColor.alphaComponent * base.alphaComponent).cgColor)
             ctx.textPosition = CGPoint(x: x, y: baseline)
             CTLineDraw(row.line, ctx)
             ctx.restoreGState()

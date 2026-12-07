@@ -186,7 +186,10 @@ final class LyricWindowController: NSObject, NSWindowDelegate {
         let light = settings.tone == .light || (settings.tone == .auto && systemIsDark)
         lyricView.highlightColor = NSColor(hex: settings.highlightHex)
         lyricView.textColor = light ? NSColor(white: 0.97, alpha: 1) : NSColor(white: 0.11, alpha: 1)
-        lyricView.shadowColor = light ? NSColor.black.withAlphaComponent(0.55) : NSColor.white.withAlphaComponent(0.75)
+        // The tone is picked for an expected backdrop, but the window can end up over anything
+        // (a dark editor on a light system); the contrasting outline keeps the text sharp there.
+        lyricView.outlineColor = light ? NSColor.black.withAlphaComponent(0.7) : NSColor.white.withAlphaComponent(0.85)
+        lyricView.shadowColor = light ? NSColor.black.withAlphaComponent(0.35) : .clear
         // Opaque enough to show the window's extent on any backdrop, with an outline on top.
         haloView.setColors(fill: light ? NSColor.black.withAlphaComponent(0.6) : NSColor.white.withAlphaComponent(0.88),
                            stroke: light ? NSColor.white.withAlphaComponent(0.3) : NSColor.black.withAlphaComponent(0.25))
