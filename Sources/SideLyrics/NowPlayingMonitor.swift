@@ -181,7 +181,27 @@ final class NowPlayingMonitor {
     private var helperURL: URL? {
         let candidates = [Bundle.main.url(forResource: "libnpbridge", withExtension: "dylib"),
                           Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("libnpbridge.dylib")]
-        return candidates.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) }
+        guard let url = candidates.compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) })
+        else { return nil }
+        return Self.unquarantined(url)
+    }
+
+    /// A downloaded app keeps the quarantine attribute on its files even after the user lets
+    /// it open, and the system then refuses to load the helper into perl ("library load
+    /// disallowed by system policy"). The bundle may be translocated to a read-only mount, so
+    /// rather than clearing the attribute, load a byte copy (written without it) from Caches.
+    private static func unquarantined(_ url: URL) -> URL {
+        guard getxattr(url.path, "com.apple.quarantine", nil, 0, 0, 0) >= 0,
+              let data = try? Data(contentsOf: url),
+              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return url }
+        let dir = caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "SideLyrics")
+        let copy = dir.appendingPathComponent(url.lastPathComponent)
+        if (try? Data(contentsOf: copy)) != data {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            guard (try? data.write(to: copy)) != nil else { return url }
+        }
+        return copy
     }
 
     private func consume(_ data: Data) {

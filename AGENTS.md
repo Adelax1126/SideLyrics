@@ -10,6 +10,8 @@ macOS 桌面歌词悬浮窗，跟随 QQ 音乐（`com.tencent.QQMusicMac`）或�
 open build/SideLyrics.app    # 菜单栏出现音符图标；退出也在该菜单里
 ```
 
+发版：改 `Scripts/Info.plist` 的 `CFBundleShortVersionString`，运行 `./Scripts/package.sh` 得到 `build/SideLyrics-<版本>.zip`（拒绝打包 ad-hoc 签名的构建），再 `gh release create v<版本> <zip>`。发布包必须一直用 `.signing/` 里同一个身份签名，否则用户升级后要重新授权完全磁盘访问；`.signing/` 不入库，要另外备份。本机工具链（macOS 27 的命令行工具）没有 x86_64 的 Swift 兼容库，发布包只有 arm64。
+
 开发自检（debug 二进制，需先 `swift build`）：
 
 ```bash
@@ -24,7 +26,7 @@ open build/SideLyrics.app    # 菜单栏出现音符图标；退出也在该菜�
 
 ## 结构
 
-- `Helper/npbridge.m`：macOS 15.4+ 只有 Apple 签名进程能读 MediaRemote，所以由 `/usr/bin/perl` 加载这个 dylib 代为查询，stdout 输出 JSON 行（`focus` 是系统认定的正在播放进程，`clients` 是每个有播放会话的应用的状态），stdin 接收 `toggle/next/prev [bundle id]`（带 bundle id 时只发给那个应用）。要报告所有会话而不是只看 `focus`：占着 `focus` 的应用退出后，系统不会把它交还给另一个仍在播放的应用。perl 是 arm64e，dylib 必须带 arm64e 切片。
+- `Helper/npbridge.m`：macOS 15.4+ 只有 Apple 签名进程能读 MediaRemote，所以由 `/usr/bin/perl` 加载这个 dylib 代为查询，stdout 输出 JSON 行（`focus` 是系统认定的正在播放进程，`clients` 是每个有播放会话的应用的状态），stdin 接收 `toggle/next/prev [bundle id]`（带 bundle id 时只发给那个应用）。要报告所有会话而不是只看 `focus`：占着 `focus` 的应用退出后，系统不会把它交还给另一个仍在播放的应用。perl 是 arm64e，dylib 必须带 arm64e 切片。下载来的应用即使用户放行了，dylib 仍带 `com.apple.quarantine`，系统会拒绝把它加载进 perl（library load disallowed by system policy），所以 `NowPlayingMonitor` 发现隔离属性时改为加载复制到 `~/Library/Caches/com.adelax.sidelyrics/` 的副本（应用可能被转移到只读位置，不能就地清除属性）。
 - `Track.swift`：`Player`（支持的播放器及其上报特性）、`Track`、搜索结果打分。加新播放器从这里开始：加一个 case、一个歌词来源类，并实测它的上报规律。
 - `NowPlayingMonitor.swift`：拉起 helper，在支持的播放器的会话里选一个跟随（只有一个在播放就跟它；几个同时播放跟 `focus` 那个；都没在播放就留在原来那个）；`PlaybackClock` 自行推算进度。网易云（3.1.12 实测）上报精确的小数位置和时长，暂停、恢复、拖动都会重发，直接采信；只有切歌的 `0` 比播放信号晚 0.24~0.48 秒才到，真起点在播放信号那一刻；切歌时先发新歌名（时长还是上一首的）、稍后才发新时长，所以同一首会触发两次「换歌」。QQ 音乐只在少数事件上报进度且恒为整秒，不能直接当真值（会慢 0~1 秒），按成因解读：拖动/恢复时的暂停态上报是向下取整（实测 seek 到 1.70 报 1），真值在 `[E, E+1)` 取中点；切歌的 `0` 比播放信号晚到时真位置约 0.12 秒；稳定播放中的上报发生在跨整秒那一刻，真值恰为 E（偶尔 E+1），恢复播放后会来一条；恢复后约 0.12 秒才出声。后四条数据来自 Lyrimuse（`LocalPlaybackSource.swift`）对照 QQ 桌面歌词的实测。
 - `QQLocalLibrary.swift`：读 QQ 音乐容器里的 `qqmusic.sqlite`（`SONGS` 表，`K_SONG_RESERVE1` = songmid，`K_SONG_RESERVE12` = 毫秒时长）直接拿当前歌曲的 songmid，省掉搜索和选错版本的风险。需要用户同意访问其他 App 数据或「完全磁盘访问权限」；授权绑定在签名上，所以要用 `setup-signing.sh` 的固定身份构建，否则每次重建都会失效。读不到就静默回退搜索。

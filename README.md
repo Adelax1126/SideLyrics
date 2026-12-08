@@ -29,11 +29,23 @@ A transparent, click-through desktop lyrics overlay for macOS that follows QQ Mu
 
 ## 环境要求
 
-- macOS 12 或更高。目前只在 macOS 27（Apple Silicon）上实际运行和测试过。
-- Xcode 命令行工具（`xcode-select --install`）。
+- macOS 12 或更高，Apple Silicon。目前只在 macOS 27 上实际运行和测试过。
 - QQ 音乐 Mac 版（`com.tencent.QQMusicMac`）或网易云音乐 Mac 版（`com.netease.163music`，在 3.1.12 上测试）。
 
-## 构建与运行
+## 下载安装
+
+1. 从 [Releases](https://github.com/Adelax1126/SideLyrics/releases) 下载最新的 `SideLyrics-<版本>.zip`，解压后把 `SideLyrics.app` 拖进「应用程序」文件夹。
+2. 应用没有经过 Apple 公证，第一次打开会提示无法验证开发者。点「完成」，然后到 系统设置 → 隐私与安全性，在页面下方找到 SideLyrics 点「仍要打开」。也可以在终端里去掉下载标记后直接打开：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/SideLyrics.app
+   ```
+
+发布包每个版本都用同一个证书签名，升级时把新版本覆盖旧版本即可，已经给的权限（见下文「权限」）会保留。
+
+## 从源码构建
+
+需要 Xcode 命令行工具（`xcode-select --install`）。
 
 ```bash
 ./Scripts/setup-signing.sh   # 可选，只需一次：创建本地签名身份（见下文「权限」）
@@ -65,7 +77,7 @@ macOS 把这类授权绑定在应用的签名上。默认的临时签名每次�
 - 网易云音乐：非会员播放会员歌曲时只有一段试听片段，播放器不告知这一段在整首歌里的位置。应用按网易云服务器给匿名客户端的片段位置来对齐（目前见到的都是从歌曲开头截取）；如果你账号拿到的片段不同，这类歌的歌词会对不上。
 - 歌词接口都是各平台的非官方接口，可能随时失效或被限流。
 - 用到了几处系统私有接口（MediaRemote、后台应用设置鼠标光标），未来的 macOS 版本可能让它们失效；因此也无法上架 Mac App Store。
-- 没有提供已签名、已公证的安装包，需要自己从源码构建。
+- 发布包只有 Apple Silicon 版本，没有经过 Apple 公证（见「下载安装」）。Intel Mac 需要自己从源码构建。
 
 ## 免责声明
 
