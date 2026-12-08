@@ -16,6 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SideLyrics"
 cp Scripts/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # /usr/bin/perl is arm64e on Apple Silicon, so the helper needs that slice too.
 clang -dynamiclib -fobjc-arc -O2 -arch arm64 -arch arm64e -arch x86_64 -mmacosx-version-min=12.0 \
   -framework Foundation Helper/npbridge.m -o "$APP/Contents/Resources/libnpbridge.dylib"

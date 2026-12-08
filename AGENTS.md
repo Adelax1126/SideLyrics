@@ -35,6 +35,7 @@ open build/SideLyrics.app    # 菜单栏出现音符图标；退出也在该菜�
 - `QQMusicLyrics.swift` / `QRCDecrypt.swift` / `LyricModel.swift`：本机曲库 → 网页搜索 `client_search_cp` → 网关搜索 `DoSearchForQQMusicDesktop`（按 IP 限流，常回 `request.code 2001`，只能当兜底）→ 联想 `smartbox`；拿到 songmid 后取 QRC 逐字歌词（非标准 3DES + zlib），失败回退 LRC。`QRCDecrypt.swift` 是 WXRIW/QQMusicDecoder（MIT）`DESHelper.cs` / `Decrypter.cs` 的移植，声明见 `THIRD_PARTY_NOTICES.md`；改动这个文件时不要参照 GPL 的实现（如 LDDC），否则项目不能再用 MIT。QQ 的接口会在单个主机上单独下线，所有请求都按主机列表依次尝试。
 - `LyricView.swift`：单行 / 双行 / 竖屏三种布局与逐字填色。
 - `LyricWindowController.swift` / `Controls.swift`：透明悬浮窗、锁定穿透、悬停工具栏、解锁按钮。窗口无边框且不激活，移动、边缘缩放、屏幕边缘吸附和缩放光标都由 `SnappingDragView` 自己处理：距屏幕可用区域边缘 32 点内开始被拉向边缘，14 点内贴边，松手时 32 点内一律吸附。悬停背景画在一个比歌词窗口四周各大 32 点的子窗口（halo）里，形状由 `DropletShape` 按到边缘的间隙生成（拖动中靠边那一侧整条边向边缘伸出、同时贴上，贴边后该侧两个角变成沿屏幕边缘外翻 28 点的内凹圆角，即水滴贴壁的弯月面）；`--snapshot` 会输出 `droplet-*.png` 供检查形状。后台应用改光标靠私有的 `SetsCursorInBackground` 窗口服务器开关（`dlsym` 取不到就没有光标提示，不影响功能）。
+- 应用图标 `Resources/AppIcon.icns` 由 `swift Scripts/make-icon.swift [预览.png]` 生成（手绘，SF Symbols 的许可不允许用在应用图标里），改图标改这个脚本再重新生成。
 - 设置存 `UserDefaults`（域 `com.adelax.sidelyrics`；debug 二进制是 `SideLyrics`）。
 
 ## 约定
