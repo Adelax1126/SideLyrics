@@ -10,7 +10,7 @@ macOS 桌面歌词悬浮窗，跟随 QQ 音乐（`com.tencent.QQMusicMac`）或�
 open build/SideLyrics.app    # 菜单栏出现音符图标；退出也在该菜单里
 ```
 
-发版：改 `Scripts/Info.plist` 的 `CFBundleShortVersionString`，运行 `./Scripts/package.sh` 得到 `build/SideLyrics-<版本>.zip`（拒绝打包 ad-hoc 签名的构建），再 `gh release create v<版本> <zip>`。发布包必须一直用 `.signing/` 里同一个身份签名，否则用户升级后要重新授权完全磁盘访问；`.signing/` 不入库，要另外备份。本机工具链（macOS 27 的命令行工具）没有 x86_64 的 Swift 兼容库，发布包只有 arm64。
+发版：改 `Scripts/Info.plist` 的 `CFBundleShortVersionString`，运行 `./Scripts/package.sh` 得到 `build/SideLyrics-<版本>.dmg`（应用加「应用程序」快捷方式，已签名）和 `.zip`（拒绝打包 ad-hoc 签名的构建），再 `gh release create v<版本> <dmg> <zip>`。签名身份的选择在 `Scripts/signing.sh`，`build.sh` 和 `package.sh` 共用。发布包必须一直用 `.signing/` 里同一个身份签名，否则用户升级后要重新授权完全磁盘访问；`.signing/` 不入库，要另外备份。本机工具链（macOS 27 的命令行工具）没有 x86_64 的 Swift 兼容库，发布包只有 arm64。
 
 开发自检（debug 二进制，需先 `swift build`）：
 

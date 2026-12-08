@@ -1,10 +1,7 @@
 #!/bin/bash
 # Builds build/SideLyrics.app (release) from the SwiftPM target and the perl-hosted helper dylib.
 #
-# Signing, in order of preference:
-#   CODESIGN_IDENTITY=<name>   an identity from your keychains (e.g. a Developer ID)
-#   .signing/                  the local identity made by Scripts/setup-signing.sh
-#   ad-hoc                     works, but privacy grants are lost on every rebuild
+# Signing: see Scripts/signing.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,15 +18,7 @@ cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 clang -dynamiclib -fobjc-arc -O2 -arch arm64 -arch arm64e -arch x86_64 -mmacosx-version-min=12.0 \
   -framework Foundation Helper/npbridge.m -o "$APP/Contents/Resources/libnpbridge.dylib"
 
-LOCAL_KEYCHAIN="$PWD/.signing/signing.keychain-db"
-if [ -n "${CODESIGN_IDENTITY:-}" ]; then
-  SIGN=(--sign "$CODESIGN_IDENTITY")
-elif [ -f "$LOCAL_KEYCHAIN" ]; then
-  security unlock-keychain -p "$(cat .signing/password)" "$LOCAL_KEYCHAIN"
-  SIGN=(--keychain "$LOCAL_KEYCHAIN" --sign "SideLyrics Local Signing")
-else
-  SIGN=(--sign -)
-fi
+source Scripts/signing.sh
 codesign --force "${SIGN[@]}" "$APP/Contents/Resources/libnpbridge.dylib"
 codesign --force "${SIGN[@]}" "$APP"
 echo "Built $APP (signed with: ${SIGN[*]: -1})"

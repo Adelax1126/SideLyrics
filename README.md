@@ -34,7 +34,7 @@ A transparent, click-through desktop lyrics overlay for macOS that follows QQ Mu
 
 ## 下载安装
 
-1. 从 [Releases](https://github.com/Adelax1126/SideLyrics/releases) 下载最新的 `SideLyrics-<版本>.zip`，解压后把 `SideLyrics.app` 拖进「应用程序」文件夹。
+1. 从 [Releases](https://github.com/Adelax1126/SideLyrics/releases) 下载最新的 `SideLyrics-<版本>.dmg`，打开后把 `SideLyrics.app` 拖到旁边的「应用程序」文件夹上。也可以下载 `.zip`，解压后自己把应用拖进「应用程序」。
 2. 应用没有经过 Apple 公证，第一次打开会提示无法验证开发者。点「完成」，然后到 系统设置 → 隐私与安全性，在页面下方找到 SideLyrics 点「仍要打开」。也可以在终端里去掉下载标记后直接打开：
 
    ```bash
