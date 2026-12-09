@@ -6,6 +6,8 @@ A transparent, click-through desktop lyrics overlay for macOS that follows QQ Mu
 
 > 非官方项目，与腾讯、网易及其音乐产品没有任何关系。见文末[免责声明](#免责声明)。
 
+Windows 版在 [`windows/`](windows/README.md) 目录，单独用 C# + WPF 写成，构建方法和实测结论见那里的 README。
+
 | 竖屏（浅色背景上） | 竖屏（深色背景上） |
 |---|---|
 | ![竖屏模式，深色文字](docs/vertical-light.png) | ![竖屏模式，浅色文字](docs/vertical-dark.png) |
@@ -88,6 +90,7 @@ macOS 把这类授权绑定在应用的签名上。默认的临时签名每次�
 ## 致谢与许可
 
 - 歌词解密移植自 [WXRIW/QQMusicDecoder](https://github.com/WXRIW/QQMusicDecoder)（MIT）。
+- Windows 版读取网易云事件日志的方法来自 [jx70/dsh-cloudmusic-player](https://github.com/jx70/dsh-cloudmusic-player)（MIT）。
 - QQ 音乐和网易云音乐上报进度的规律、QQ 音乐本机曲库的结构，参考了 [Lyrimuse](https://github.com/Yudaotor/lyrimuse) 公开的实测结论。
 - 借 `/usr/bin/perl` 读取 MediaRemote 的思路来自 [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)。
 

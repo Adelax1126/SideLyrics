@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the platform-independent parts (lyric services, QRC, parsers, playback clock) on
+       any OS. Usage is in windows/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>SideLyrics</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SideLyrics/GlobalUsings.cs;../SideLyrics/Track.cs;../SideLyrics/LyricModel.cs;../SideLyrics/QrcDecrypt.cs;../SideLyrics/LyricFetcher.cs;../SideLyrics/QQMusicLyrics.cs;../SideLyrics/NeteaseLyrics.cs;../SideLyrics/Log.cs;../SideLyrics/Cli.cs;../SideLyrics/Settings.cs;../SideLyrics/PlaybackClock.cs;../SideLyrics/Follower.cs;../SideLyrics/NeteaseElog.cs" />
+  </ItemGroup>
+</Project>

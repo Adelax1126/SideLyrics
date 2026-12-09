@@ -38,6 +38,22 @@ open build/SideLyrics.app    # 菜单栏出现音符图标；退出也在该菜�
 - 应用图标 `Resources/AppIcon.icns` 由 `swift Scripts/make-icon.swift [预览.png]` 生成（手绘，SF Symbols 的许可不允许用在应用图标里），改图标改这个脚本再重新生成。
 - 设置存 `UserDefaults`（域 `com.adelax.sidelyrics`；debug 二进制是 `SideLyrics`）。
 
+## Windows 版（`windows/`）
+
+C# + .NET 8 + WPF 重写，和 Mac 版不共享代码。歌词接口、搜索打分、QRC 解密、YRC/LRC 解析是 Swift 版的逐行移植，改一边时要对照改另一边。构建方法、实测结论和已知限制写在 `windows/README.md`。
+
+```bash
+./windows/Scripts/publish.sh     # dist/SideLyrics-<版本>-win-x64.exe 和 -win-arm64.exe（单文件，自带运行时）；本机 SDK 在 ~/.dotnet
+dotnet run --project windows/Tests -c Release -- fetch|replay|elog …   # 不依赖 Windows 的部分，在 Mac 上就能跑
+```
+
+- 项目设了 `EnableWindowsTargeting`，在 Mac 上就能编译。版本号写在 `windows/SideLyrics/SideLyrics.csproj` 的 `<Version>`。
+- 播放信息走 SMTC：`MediaMonitor.cs` 负责轮询，`Follower.cs` 识别曲目并丢掉上一首遗留的时间轴，`PlaybackClock.cs` 推算进度。各播放器的上报规律只来自 `--status` 实测，写在 `PlayerTiming` 里，不要沿用 Mac 版的数字。
+  - QQ 音乐（SMTC 应用 ID `Tencent.QQMusic`）约每 0.32 秒上报一次毫秒精度的位置；暂停后播放头还会继续走约 1 秒（淡出）。
+  - 网易云（`cloudmusic.exe`）在 SMTC 里的时间轴是空的，进度改读 `%LOCALAPPDATA%\NetEase\CloudMusic\cloudmusic.elog`（`NeteaseElog.cs`）。字节替换表和事件名来自 jx70/dsh-cloudmusic-player（MIT）。
+- 测试环境是本机 VMware Fusion 里的 Windows 11 ARM 虚拟机，网络是 NAT，宿主地址 192.168.203.1；播放器在模拟模式下运行。`vmrun` 需要虚拟机密码，不要向用户索要，把 exe 交给用户在虚拟机里运行。诊断命令都支持 `--report <URL>`，能把输出 POST 回宿主上临时开的 HTTP 服务。
+- 截图同样只用 `docs/demo.lrc`（`SideLyrics.exe --snapshot <目录> demo.lrc`）。
+
 ## 约定
 
 - 许可证是 MIT。不要引入或参照 GPL 代码；第三方来源记在 `THIRD_PARTY_NOTICES.md`。
