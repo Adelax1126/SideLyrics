@@ -15,7 +15,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>SideLyrics</RootNamespace>
     <AssemblyName>SideLyrics</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>SideLyrics</Product>
     <Copyright>MIT License</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
